@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertTriangle, CheckCircle2, History, Layers, ListTree, Lock, PlayCircle, RefreshCw } from "lucide-react";
-import { num, rupiah } from "@/lib/format";
+import { num, rupiah, wibDateOnly } from "@/lib/format";
 import { OPENING_STATUS_TONE, valuationAccess } from "@/lib/openingValuation";
 import { toast } from "sonner";
 
@@ -22,7 +22,7 @@ function Stat({ label, value, tone = "", testid }) {
   </div>;
 }
 
-const day = (v) => (v ? String(v).slice(0, 10) : "—");
+const day = (v) => wibDateOnly(v) || "—";
 
 // Urutan simulasi satu pool: Opening -> movement kronologis -> MWA tiap langkah -> nilai keluar/HPP -> saldo akhir.
 function TimelineDialog({ pool, item, onClose }) {

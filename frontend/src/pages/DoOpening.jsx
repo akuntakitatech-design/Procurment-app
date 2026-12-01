@@ -11,7 +11,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { DatePicker, Field } from "@/components/DatePicker";
 import { Combobox } from "@/components/Combobox";
 import { StatusBadge } from "@/components/StatusBadge";
-import { fmtDate, rupiah, toNum, todayISO } from "@/lib/format";
+import { fmtDate, rupiah, toNum, todayISO, wibDateOnly } from "@/lib/format";
 import { ArrowLeft, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 
@@ -50,7 +50,7 @@ export default function DoOpening() {
     const row = rows.find((r) => r.id === editId);
     if (row && !form) {
       setForm({ id: row.id });
-      setH({ ...EMPTY, ...row, date: String(row.date || "").slice(0, 10), dpp: String(row.dpp ?? ""), ppn: String(row.ppn ?? "") });
+      setH({ ...EMPTY, ...row, date: wibDateOnly(row.date), dpp: String(row.dpp ?? ""), ppn: String(row.ppn ?? "") });
     }
   }, [editId, rows, form]);
 
@@ -173,7 +173,7 @@ export default function DoOpening() {
                   <div className="flex justify-end gap-1">
                     {allowed && !(r.billed > 0) && (
                       <Button size="icon" variant="ghost" aria-label={`Ubah ${r.no}`} data-testid={`opening-do-edit-${r.no}`}
-                        onClick={() => { setForm({ id: r.id }); setH({ ...EMPTY, ...r, date: String(r.date || "").slice(0, 10), dpp: String(r.dpp ?? ""), ppn: String(r.ppn ?? "") }); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+                        onClick={() => { setForm({ id: r.id }); setH({ ...EMPTY, ...r, date: wibDateOnly(r.date), dpp: String(r.dpp ?? ""), ppn: String(r.ppn ?? "") }); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
                         <Pencil className="h-4 w-4" />
                       </Button>
                     )}

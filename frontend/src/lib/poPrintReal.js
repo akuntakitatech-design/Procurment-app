@@ -2,7 +2,7 @@
 // - nilai uang/pajak/DP dibaca dari nilai TERSIMPAN backend (Tax Engine v2 via poV2SummaryRows; PO lama v1 apa adanya);
 // - watermark DRAFT + TTD/stempel mengikuti status PO (lolos Approval 1 + Approval 2 => Approved) — logika tidak diubah;
 // - tidak ada request/tulis data. A4 formal hitam-putih, header tabel berulang per halaman, ringkasan tidak terulang.
-import { num, fmtDate } from "@/lib/format";
+import { num, wibLongDate } from "@/lib/format";
 import { dpRows, fmtPct } from "@/lib/poDp";
 import { isPoV2, poV2SummaryRows, poTaxGroupRows, fmtIdr } from "@/lib/poTaxPrint";
 import { layoutMargins, cssMargin, PRINT_DIALOG_HINT } from "@/lib/printMargins";
@@ -10,14 +10,7 @@ import { layoutMargins, cssMargin, PRINT_DIALOG_HINT } from "@/lib/printMargins"
 const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const nl2br = (v) => esc(v || "").replace(/\r?\n/g, "<br/>");
 const idrPlain = (v) => new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(Math.round(Number(v || 0)));
-const MONTHS_ID = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
-export const longDateId = (v) => {
-  if (!v) return "";
-  const s = String(v).slice(0, 10).split("-");
-  const [y, m, d] = s.map(Number);
-  if (s.length !== 3 || !y || !m || !d) return fmtDate(v);
-  return `${d} ${MONTHS_ID[m - 1] || ""} ${y}`;
-};
+export const longDateId = (v) => (v ? wibLongDate(v) : "");
 
 /** Status yang dianggap final-approved untuk cetak (TIDAK DIUBAH dari logika existing). */
 export const APPROVED_PO_STATUSES = new Set(["approved", "partially received", "fully received"]);

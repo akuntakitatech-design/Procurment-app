@@ -2,6 +2,7 @@
 // semua nominal di sini berasal dari POST /api/po/tax-preview (draft) atau nilai tersimpan dokumen (view).
 // Frontend TIDAK menghitung nominal pajak sendiri.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { wibDateOnly } from "@/lib/format";
 import api, { apiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -24,7 +25,7 @@ export function useTaxOptions(date, enabled = true) {
   useEffect(() => {
     if (!enabled) return;
     let live = true;
-    api.get("/po/tax-options", { params: { date: date ? String(date).slice(0, 10) : undefined } }).then((r) => live && setItems(r.data.items || [])).catch(() => live && setItems([]));
+    api.get("/po/tax-options", { params: { date: date ? wibDateOnly(date) : undefined } }).then((r) => live && setItems(r.data.items || [])).catch(() => live && setItems([]));
     return () => { live = false; };
   }, [date, enabled]);
   return items;

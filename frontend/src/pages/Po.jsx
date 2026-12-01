@@ -39,7 +39,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { BusyButton } from "@/components/ui/busy-button";
 import { Input } from "@/components/ui/input";
-import { num, rupiah, toNum, fmtDate, fmtDateTime, todayISO } from "@/lib/format";
+import { num, rupiah, toNum, fmtDate, fmtDateTime, todayISO, wibDateOnly } from "@/lib/format";
 import { NumericInput } from "@/components/NumericInput";
 import { PoDpEditor, PoPaymentTermsView } from "@/components/po/PoDownPayment";
 import { fmtIdr, LINE_AMOUNT_LABEL, poLineAmount, poTaxLineNote } from "@/lib/poTaxPrint";
@@ -63,7 +63,7 @@ export function PoList(){const{can}=useAuth();const[rf,setRf]=useState("Semua");
     canEditRow={r=>["Closed","Cancelled"].includes(r.document_status)?`PO ${r.document_status} tidak dapat diedit`:true} onEmail={r=>setEmailPo(r.id)} emailEligible={r=>EMAIL_OK.includes(r.status)}
     columns={[noCol("No. PO"),dateCol(fmtDate),{key:"supplier_name",label:"Supplier",render:supplierLegalName},traceCol("mro"),traceCol("ro"),traceCol("project"),traceCol("division"),traceCol("spk"),{key:"buyer_contact_name",label:"Buyer"},{key:"grand_total",label:"Nilai",num:true,render:r=>r.grand_total==null?"***":rupiah(r.grand_total)},{key:"document_status",label:"Status Dokumen",status:true,serverSort:APPROVAL2_SORT_FIELD,render:r=>{const a2=approval2Note(r);return a2?<div className="flex flex-col items-start gap-1"><StatusBadge status={r.document_status}/><span className="whitespace-nowrap text-[11px] leading-tight text-muted-foreground" data-testid={`po-approval2-date-${r.no||r.id}`}>{a2}</span></div>:<StatusBadge status={r.document_status}/>;}},{key:"receipt_status",label:"Status Penerimaan",status:true}]}/>
     <PoEmailDialog open={!!emailPo} poId={emailPo} onClose={()=>setEmailPo(null)} onSent={load}/></>;}
-function addDaysISO(base,days){if(!base||!Number(days))return null;const d=new Date(`${String(base).slice(0,10)}T00:00:00`);if(Number.isNaN(d.getTime()))return null;d.setDate(d.getDate()+Number(days));return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;}
+function addDaysISO(base,days){if(!base||!Number(days))return null;const d=new Date(`${wibDateOnly(base)}T00:00:00`);if(Number.isNaN(d.getTime()))return null;d.setDate(d.getDate()+Number(days));return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;}
 
 // Pratinjau total form PO (cermin compute_po_totals backend; nilai tersimpan dihitung backend).
 const poPreviewTotals=(lines,h)=>{const dOf=(l)=>{const t=l.discount_type||"amount";const v=toNum(l.discount_value!=null?l.discount_value:l.discount);return t==="percent"?toNum(l.qty)*toNum(l.price)*v/100:v;};const inclusive=!!h.tax_inclusive;const gross=(lines||[]).reduce((s,l)=>s+toNum(l.qty)*toNum(l.price),0);const itemDisc=(lines||[]).reduce((s,l)=>s+dOf(l),0);const subItem=Math.max(0,gross-itemDisc);const ft=h.final_discount_type||"amount";const fv=toNum(h.final_discount_value);const fAmt=(fv<=0||subItem<=0)?0:(ft==="percent"?Math.min(subItem,subItem*fv/100):Math.min(subItem,fv));const factor=subItem>0?(subItem-fAmt)/subItem:1;let tax=0;(lines||[]).forEach(l=>{const net=Math.max(0,toNum(l.qty)*toNum(l.price)-dOf(l))*factor;const rate=toNum(l.tax);tax+=inclusive&&rate?net-net/(1+rate/100):net*rate/100;});const subDisc=subItem-fAmt;const grand=inclusive?subDisc:subDisc+tax;return {inclusive,gross,itemDisc,subItem,ft,fAmt,tax,subDisc,grand};};

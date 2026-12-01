@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from "react";
 import api, { apiError } from "@/lib/api";
-import { num, rupiah, fmtDate } from "@/lib/format";
+import { num, rupiah, fmtDate, wibDateOnly } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -63,7 +63,7 @@ export function PoPriceInsightDialog({ row, poDate, currentSupplierId, onClose, 
   const [hist, setHist] = useState({});
   const load = () => {
     setLoading(true); setError(null);
-    api.get("/pull/ro-for-po/price-insight", { params: { ro_line_id: row.line_id, date: poDate ? String(poDate).slice(0, 10) : "" } })
+    api.get("/pull/ro-for-po/price-insight", { params: { ro_line_id: row.line_id, date: wibDateOnly(poDate) } })
       .then((r) => setData(r.data)).catch((e) => setError(apiError(e.response?.data?.detail))).finally(() => setLoading(false));
   };
   useEffect(() => { setData(null); setHist({}); setOpenHist(null); load(); }, [row.line_id, poDate]); // eslint-disable-line react-hooks/exhaustive-deps
