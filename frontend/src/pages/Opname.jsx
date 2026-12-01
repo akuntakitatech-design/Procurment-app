@@ -17,14 +17,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Plus, X, Paperclip, Snowflake } from "lucide-react";
-import { fmtDate, todayISO } from "@/lib/format";
+import { fmtDate, wibDateOnly } from "@/lib/format";
 import { MODE_INFO } from "@/lib/opnameLines";
 import { toast } from "sonner";
 import { useOpenParam } from "@/hooks/useOpenParam";
 import { TxnList } from "@/components/TxnList";
 import { noCol, dateCol } from "@/lib/txnList";
 
-const EMPTY = () => ({ date: todayISO().slice(0, 10), warehouse_id: "", division_id: "", mode: "live", scope: "all", notes: "", counter_name: "", document_message: null });
+const EMPTY = () => ({ date: wibDateOnly(new Date()), warehouse_id: "", division_id: "", mode: "live", scope: "all", notes: "", counter_name: "", document_message: null });
 
 export default function Opname() {
   const [createOpen, setCreateOpen] = useState(false); const [detailId, setDetailId] = useState(null);

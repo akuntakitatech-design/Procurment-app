@@ -1,3 +1,5 @@
+import { wibDateOnly } from "@/lib/format";
+
 const collator = new Intl.Collator("id", { numeric: true, sensitivity: "base" });
 
 export const colValue = (col, row) => (col.value ? col.value(row) : row[col.key]);
@@ -44,4 +46,4 @@ const TRACE = {
 };
 export const traceCol = (k) => ({ key: TRACE[k][0], label: TRACE[k][1], wrap: true });
 export const noCol = (label) => ({ key: "no", label, hover: true });
-export const dateCol = (fmt) => ({ key: "date", label: "Tanggal", value: (r) => (r.date ? String(r.date).slice(0, 10) : ""), render: (r) => fmt(r.date) });
+export const dateCol = (fmt) => ({ key: "date", label: "Tanggal", value: (r) => wibDateOnly(r.date), render: (r) => fmt(r.date) });

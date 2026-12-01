@@ -1,16 +1,11 @@
 // Cetak Transmittal Invoice — A4 landscape mengikuti form manual PT REAL (form "Pengiriman Transmittal Invoice").
 // Murni presentasi: tidak memanggil API yang mengubah status (cetak != kirim).
 import { normalizeChecklist } from "@/lib/docChecklist";
+import { wibLongDate } from "@/lib/format";
 
 const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const money = (v) => new Intl.NumberFormat("en-US", { maximumFractionDigits: Number(v || 0) % 1 ? 2 : 0 }).format(Number(v || 0));
-const MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
-const longDate = (v) => {
-  const s = String(v || "").slice(0, 10).split("-");
-  const [y, m, d] = s.map(Number);
-  if (s.length !== 3 || !y || !m || !d) return String(v || "-");
-  return `${d} ${MONTHS[m - 1]} ${y}`;
-};
+const longDate = (v) => wibLongDate(v) || "-";
 
 // Form manual PT REAL mencetak minimal 7 baris bernomor (bisa ditulis tangan untuk invoice tambahan).
 export const MIN_ROWS = 7;

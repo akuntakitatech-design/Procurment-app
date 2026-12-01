@@ -35,3 +35,26 @@ export const fmtDateTime = (d) => {
 };
 
 export const todayISO = () => new Date().toISOString();
+
+// ---------------------------------------------------------------- tanggal bisnis (WIB)
+// `DatePicker` menyimpan nilai ISO UTC: 00:00 WIB = 17:00Z hari sebelumnya. Pemotongan string
+// mentah (`slice(0,10)`) karena itu bisa menampilkan tanggal yang berbeda antara layar (lokal WIB)
+// dan cetak/export (UTC). Semua tanggal bisnis dihitung dalam WIB.
+const WIB_TZ = "Asia/Jakarta";
+const MONTHS_ID = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus",
+                   "September", "Oktober", "November", "Desember"];
+const WIB_ISO = new Intl.DateTimeFormat("en-CA", { timeZone: WIB_TZ, year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** Tanggal `YYYY-MM-DD` menurut WIB (bukan UTC). */
+export const wibDateOnly = (v) => {
+  if (!v) return "";
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? String(v).slice(0, 10) : WIB_ISO.format(d);
+};
+
+/** Tanggal panjang `1 Desember 2026` menurut WIB. */
+export const wibLongDate = (v) => {
+  if (!v) return "";
+  const [y, m, day] = wibDateOnly(v).split("-").map(Number);
+  return y && m && day ? `${day} ${MONTHS_ID[m - 1] || ""} ${y}` : String(v);
+};
