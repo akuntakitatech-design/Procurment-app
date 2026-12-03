@@ -49,11 +49,16 @@ async def dashboard(user=Depends(current_user)):
 
 # ---------------- INVENTORY ----------------
 @api.get("/inventory/ledger")
-async def ledger(user=Depends(current_user), item_id: str = None, warehouse_id: str = None, limit: int = 500):
+async def ledger(user=Depends(current_user), item_id: str = None, warehouse_id: str = None, limit: int = 500,
+                 include_cancelled: bool = False):
     require(user, "inventory.view")
     q = {}
     if item_id: q["item_id"] = item_id
     if warehouse_id: q["warehouse_id"] = warehouse_id
+    if not include_cancelled:
+        # Sembunyikan pasangan reversal (baris asli `reversed` + baris kompensasi `is_reversal`).
+        q["is_reversal"] = {"$ne": True}
+        q["reversed"] = {"$ne": True}
     rows = await db.stock_ledger.find(q, {"_id": 0}).sort("at", -1).to_list(limit)
     im = {i["id"]: i for i in await db.items.find({}, {"_id": 0}).to_list(5000)}
     wm = {w["id"]: w for w in await db.warehouses.find({}, {"_id": 0}).to_list(2000)}

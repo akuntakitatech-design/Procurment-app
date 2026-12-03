@@ -264,7 +264,7 @@ USAGE_GROUP = (("unit", "Unit"), ("project", "Proyek"))
 
 async def pemakaian(server, user, p):
     sc = await RI.scope(server, user, p)
-    rows = [r for r in RI.inherit_reversal_attrs(await RI._rows(server, "valuation_ledger", sc))
+    rows = [r for r in RI.exclude_cancelled(RI.inherit_reversal_attrs(await RI._rows(server, "valuation_ledger", sc)))
             if RI.cat_of(r.get("doc_type")) == "mi" and RI._in_period(r, p)]
     for k in ("project_id", "unit_id"):
         if p.get(k):

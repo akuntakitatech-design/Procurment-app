@@ -54,6 +54,25 @@ def cat_of(doc_type) -> str:
     return CAT_OF.get(t, "other")
 
 
+# Mutasi yang sudah dibatalkan (edit/hapus dokumen) meninggalkan SEPASANG baris ledger: baris asli
+# (`reversed: true`) + baris `Reversal X` (`is_reversal: true`). Laporan mutasi menyembunyikan pasangan
+# ini secara default agar total Masuk/Keluar = mutasi aktif (bukan dobel); opsi Tampilkan untuk audit.
+F_CANCELLED = Filter("show_cancelled", "Mutasi Dibatalkan", "select",
+                     (("0", "Sembunyikan (default)"), ("1", "Tampilkan")), default="0")
+
+
+def is_cancelled(r) -> bool:
+    return bool(r.get("is_reversal")) or bool(r.get("reversed"))
+
+
+def exclude_cancelled(rows, p=None):
+    """Default: hanya mutasi aktif. Pasangan reversal (asli + kompensasi) dibuang bersama-sama,
+    sehingga saldo berjalan dan total tidak berubah (pasangannya saling meniadakan)."""
+    if str((p or {}).get("show_cancelled") or "0") == "1":
+        return rows
+    return [r for r in rows if not is_cancelled(r)]
+
+
 def inherit_reversal_attrs(rows):
     """Entri "Reversal X" (engine existing) tidak membawa project_id/unit_id -> warisi dari entri asli (`reversal_of`)
     agar pembatalan mengurangi kelompok Proyek/Unit/SPK yang sama (jalur baca laporan; ledger tidak diubah)."""
@@ -220,6 +239,7 @@ def _in_period(r, p):
 async def kartu_qty(server, user, p):
     sc = await scope(server, user, p)
     pools, srows = await asyncio.gather(pools_now(server, sc), _rows(server, "stock_ledger", sc))
+    srows = exclude_cancelled(srows, p)
     start = prev_day(p["date_from"]) if p.get("date_from") else None
     end = p.get("date_to") or sc["today"]
     open_q = sum(qty_at(srows, pools, start, sc["today"]).values()) if start else 0.0
@@ -242,6 +262,7 @@ async def kartu_qty(server, user, p):
 async def kartu_nilai(server, user, p):
     sc = await scope(server, user, p)
     pools, vrows = await asyncio.gather(pools_now(server, sc), _rows(server, "valuation_ledger", sc))
+    vrows = exclude_cancelled(vrows, p)
     start = prev_day(p["date_from"]) if p.get("date_from") else None
     end = p.get("date_to") or sc["today"]
     open_v = value_at(vrows, pools, start, sc["today"])[0] if start else {}
@@ -323,7 +344,7 @@ HPP_GROUP = (("project", "Proyek"), ("unit", "Unit"), ("spk", "SPK"), ("item", "
 
 async def hpp_mi(server, user, p):
     sc = await scope(server, user, p)
-    vrows = [r for r in inherit_reversal_attrs(await _rows(server, "valuation_ledger", sc))
+    vrows = [r for r in exclude_cancelled(inherit_reversal_attrs(await _rows(server, "valuation_ledger", sc)))
              if cat_of(r.get("doc_type")) == "mi" and _in_period(r, p)]
     if p.get("project_id"):
         vrows = [r for r in vrows if r.get("project_id") == p["project_id"]]
@@ -455,7 +476,7 @@ register(ReportSpec(
              Column("warehouse", "Gudang", width=18), Column("qty_in", "Masuk", "qty", total=True, width=11),
              Column("qty_out", "Keluar", "qty", total=True, width=11), Column("balance", "Saldo", "qty", width=12),
              Column("note", "Keterangan", width=16)),
-    filters=(F_ITEM_REQ, F_WH, F_FROM, F_TO), search_keys=("doc_type", "doc_no", "warehouse"),
+    filters=(F_ITEM_REQ, F_WH, F_FROM, F_TO, F_CANCELLED), search_keys=("doc_type", "doc_no", "warehouse"),
 ))
 
 async def riwayat_pergerakan(server, user, p):
@@ -463,7 +484,7 @@ async def riwayat_pergerakan(server, user, p):
     dengan Kartu Stok (Qty); tanpa saldo berjalan lintas barang."""
     sc = await scope(server, user, p)
     out = []
-    for r in await _rows(server, "stock_ledger", sc):
+    for r in exclude_cancelled(await _rows(server, "stock_ledger", sc), p):
         if not _in_period(r, p):
             continue
         it = sc["items"].get(r.get("item_id"), {})
@@ -487,7 +508,7 @@ register(ReportSpec(
              Column("doc_type", "Jenis Transaksi", width=18), Column("group", "Kelompok Mutasi", width=15),
              Column("doc_no", "No. Dokumen", width=20), Column("qty_in", "Masuk", "qty", total=True, width=11),
              Column("qty_out", "Keluar", "qty", total=True, width=11)),
-    filters=(F_DIV, F_WH, F_CAT, F_ITEM, F_FROM, F_TO), search_keys=("item_code", "item_name", "warehouse", "doc_type", "doc_no"),
+    filters=(F_DIV, F_WH, F_CAT, F_ITEM, F_FROM, F_TO, F_CANCELLED), search_keys=("item_code", "item_name", "warehouse", "doc_type", "doc_no"),
 ))
 
 register(ReportSpec(
@@ -505,7 +526,7 @@ register(ReportSpec(
              Column("balance_qty", "Saldo Qty", "qty", width=11),
              Column("balance_value", "Saldo Nilai", "money", price=True, width=15),
              Column("avg", "Rata-rata", "money", price=True, width=13)),
-    filters=(F_ITEM_REQ, F_WH, F_FROM, F_TO), search_keys=("doc_type", "doc_no", "warehouse"),
+    filters=(F_ITEM_REQ, F_WH, F_FROM, F_TO, F_CANCELLED), search_keys=("doc_type", "doc_no", "warehouse"),
 ))
 
 _MUT = []
