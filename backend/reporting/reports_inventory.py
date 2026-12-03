@@ -66,11 +66,31 @@ def is_cancelled(r) -> bool:
 
 
 def exclude_cancelled(rows, p=None):
-    """Default: hanya mutasi aktif. Pasangan reversal (asli + kompensasi) dibuang bersama-sama,
-    sehingga saldo berjalan dan total tidak berubah (pasangannya saling meniadakan)."""
+    """Sembunyikan pasangan reversal HANYA bila pasangannya lengkap & seimbang per (dokumen, barang, gudang).
+
+    Baris asli bertanda `reversed` dan baris kompensasi `Reversal X` (`is_reversal`) saling meniadakan.
+    Namun data lama bisa tidak lengkap (mis. reversal ganda/baris asli hilang). Menyembunyikan sepihak
+    membuat total laporan tidak lagi cocok dengan stok aktual (muncul "Selisih pool" palsu), jadi grup
+    yang tidak seimbang ditampilkan apa adanya.
+    """
     if str((p or {}).get("show_cancelled") or "0") == "1":
         return rows
-    return [r for r in rows if not is_cancelled(r)]
+
+    def key(r):
+        return (r.get("doc_id") or r.get("doc_no") or r.get("id"), r.get("item_id"), r.get("warehouse_id"))
+
+    groups = {}
+    for r in rows:
+        g = groups.setdefault(key(r), [0.0, 0.0])
+        net = _f(r.get("qty_in")) - _f(r.get("qty_out"))
+        if r.get("is_reversal"):
+            g[1] += net
+        elif r.get("reversed"):
+            g[0] += net
+    balanced = {k for k, (orig, rev) in groups.items() if abs(orig + rev) <= TOL}
+    if not balanced:
+        return rows
+    return [r for r in rows if not (key(r) in balanced and (r.get("is_reversal") or r.get("reversed")))]
 
 
 def inherit_reversal_attrs(rows):
