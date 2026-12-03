@@ -5,13 +5,14 @@ load_dotenv(Path(__file__).parent / '.env')
 
 from starlette.middleware.cors import CORSMiddleware
 import os, uuid, logging, asyncio, re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional, List
 from pydantic import BaseModel
 
 import auth as A
 import storage as S
 from posting_date import is_backdated, wib_date
+from reversal_guard import STALE_SECONDS, claim_original
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("procureflow")
@@ -537,29 +538,47 @@ async def reverse_document_valuation(doc_id, user=None, reason="reversal", block
                     "Pembatalan tidak dapat dilakukan karena akan membuat stok negatif "
                     "(sebagian barang sudah terpakai/keluar). Batalkan dulu transaksi turunannya.")
     done = []
+    skipped = 0
+    stamp = now_iso()
+    stale = (datetime.now(timezone.utc) - timedelta(seconds=STALE_SECONDS)).isoformat()
     for e in reversed(originals):  # LIFO to keep moving-average math sane
+        # Klaim atomik baris asli SEBELUM posting. Dua proses yang membaca `originals` bersamaan
+        # hanya boleh memposting reversal untuk baris yang sama satu kali (kasus MI 00041: reversal
+        # ganda terpaut 99 ms). Klaim basi (proses berhenti di tengah) boleh diambil alih.
+        if not await claim_original(db.valuation_ledger, e.get("id"), stamp, stale):
+            skipped += 1
+            continue
         qin = float(e.get("qty_in") or 0); qout = float(e.get("qty_out") or 0)
         skey = f"rev::{e.get('id')}"
-        if qin > 0:  # original IN -> compensate with OUT at original carrying value
-            res = await post_movement(
-                f"Reversal {e.get('doc_type') or ''}".strip(), e.get("doc_no"), doc_id,
-                e.get("item_id"), e.get("warehouse_id"), 0, qin, user=user,
-                reversal_value=float(e.get("value_in") or 0), line_id=e.get("line_id"),
-                is_reversal=True, reversal_of=e.get("id"), source_key=skey,
-                allow_negative=not block_negative, backdate_guard=False)
-        else:  # original OUT -> compensate with IN at original snapshot value
-            res = await post_movement(
-                f"Reversal {e.get('doc_type') or ''}".strip(), e.get("doc_no"), doc_id,
-                e.get("item_id"), e.get("warehouse_id"), qout, 0, user=user,
-                reversal_value=float(e.get("value_out") or 0), line_id=e.get("line_id"),
-                is_reversal=True, reversal_of=e.get("id"), source_key=skey, backdate_guard=False)
+        try:
+            if qin > 0:  # original IN -> compensate with OUT at original carrying value
+                res = await post_movement(
+                    f"Reversal {e.get('doc_type') or ''}".strip(), e.get("doc_no"), doc_id,
+                    e.get("item_id"), e.get("warehouse_id"), 0, qin, user=user,
+                    reversal_value=float(e.get("value_in") or 0), line_id=e.get("line_id"),
+                    is_reversal=True, reversal_of=e.get("id"), source_key=skey,
+                    allow_negative=not block_negative, backdate_guard=False)
+            else:  # original OUT -> compensate with IN at original snapshot value
+                res = await post_movement(
+                    f"Reversal {e.get('doc_type') or ''}".strip(), e.get("doc_no"), doc_id,
+                    e.get("item_id"), e.get("warehouse_id"), qout, 0, user=user,
+                    reversal_value=float(e.get("value_out") or 0), line_id=e.get("line_id"),
+                    is_reversal=True, reversal_of=e.get("id"), source_key=skey, backdate_guard=False)
+        except Exception:  # noqa: BLE001
+            # Lepaskan klaim agar percobaan berikutnya tidak menunggu STALE_SECONDS.
+            try:
+                await db.valuation_ledger.update_one({"id": e.get("id")}, {"$set": {"reversing": False}})
+            except Exception:  # noqa: BLE001
+                pass
+            raise
         await db.valuation_ledger.update_one({"id": e.get("id")},
-            {"$set": {"reversed": True, "reversed_at": now_iso(), "reversal_reason": reason}})
+            {"$set": {"reversed": True, "reversed_at": now_iso(), "reversal_reason": reason,
+                      "reversing": False}})
         await db.stock_ledger.update_many({"doc_id": doc_id, "item_id": e.get("item_id"),
             "warehouse_id": e.get("warehouse_id"), "is_reversal": {"$ne": True}, "reversed": {"$ne": True}},
             {"$set": {"reversed": True, "reversed_at": now_iso()}})
         done.append({"original": e.get("id"), "result": res})
-    return {"reversed": len(done), "already": False, "entries": done}
+    return {"reversed": len(done), "already": not done, "skipped": skipped, "entries": done}
 
 # =================================================================
 # AUTH
