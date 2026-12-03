@@ -26,6 +26,10 @@ META = {
 }
 
 TARGET_HEAD = {"ro": "ro", "po": "po", "do": "do", "mi": "mi"}
+# source_type alokasi milik tiap modul (alokasi sumber transaksi). `allocations` juga menyimpan alokasi
+# LINEAGE (mis. MI->DO dari modul SPK, source_type="do") yang BUKAN sumber transaksi dan tidak boleh
+# divalidasi sebagai sumber.
+SOURCE_TYPE = {"ro": "mro", "po": "ro", "do": "po", "mi": "mro"}
 
 
 def _norm(v):
@@ -104,8 +108,11 @@ async def _reverse_ledgers(server, did, user, reason="edit"):
     return await server.reverse_document_valuation(did, user=user, reason=reason, block_negative=True)
 
 
-async def _incoming_for_old_line(server, line_id):
-    return await server.db.allocations.find({"target_line_id": line_id}, {"_id": 0}).sort("at", 1).to_list(500)
+async def _incoming_for_old_line(server, line_id, source_type=None):
+    q = {"target_line_id": line_id}
+    if source_type:
+        q["source_type"] = source_type
+    return await server.db.allocations.find(q, {"_id": 0}).sort("at", 1).to_list(500)
 
 
 async def _source_specs(server, module, raw_line, base_qty):
@@ -124,7 +131,7 @@ async def _source_specs(server, module, raw_line, base_qty):
     old_id = raw_line.get("id") or raw_line.get("_original_line_id")
     if not old_id:
         return []
-    old = await _incoming_for_old_line(server, old_id)
+    old = await _incoming_for_old_line(server, old_id, SOURCE_TYPE.get(module))
     if not old:
         return []
     remaining = float(base_qty or 0)
@@ -151,6 +158,23 @@ async def _allocated_elsewhere(server, source_line_id, target_type, current_did)
         if await _active_target(server, a):
             total += float(a.get("qty") or 0)
     return total
+
+
+async def _remap_lineage_allocations(server, did, own_source, line_id_map):
+    """Alokasi lineage (mis. MI->DO yang dipakai modul SPK untuk menghitung konsumsi DO) terikat ke
+    id baris. Saat edit, baris dibuat ulang dengan id baru: pindahkan alokasi lineage ke id baru dan
+    buang yang barisnya tidak ada lagi (termasuk orphan dari edit sebelumnya) agar tidak ikut menghitung.
+    Alokasi sumber milik modul ini tidak disentuh (sudah dibuat ulang dari payload)."""
+    rows = await server.db.allocations.find({"target_doc_id": did}, {"_id": 0}).to_list(10000)
+    for a in rows:
+        if a.get("source_type") == own_source:
+            continue
+        old_id = a.get("target_line_id")
+        new_id = line_id_map.get(old_id)
+        if new_id and new_id != old_id:
+            await server.db.allocations.update_one({"id": a.get("id")}, {"$set": {"target_line_id": new_id}})
+        elif not new_id:
+            await server.db.allocations.delete_many({"id": a.get("id")})
 
 
 async def _validate_sources(server, module, did, specs, item_id):
@@ -324,7 +348,7 @@ async def _replace(server, module, did, body, user):
     if meta["stock"]:
         await _reverse_ledgers(server, did, user, "edit")
 
-    await server.db.allocations.delete_many({"target_doc_id": did})
+    await server.db.allocations.delete_many({"target_doc_id": did, "source_type": SOURCE_TYPE[module]}) if module in SOURCE_TYPE else await server.db.allocations.delete_many({"target_doc_id": did})
     await line_col.delete_many({meta["fk"]: did})
 
     # Header fields intentionally explicit so id/no/audit metadata cannot be overwritten.
@@ -412,6 +436,9 @@ async def _replace(server, module, did, body, user):
             await spk_alloc.delete_many(
                 {"source_type": module, "source_document_id": did, "item_line_id": {"$in": stale_line_ids}},
             )
+    if module in SOURCE_TYPE:
+        # Lineage MI->DO (source_type "do") ikut terikat ke id baris; jangan sampai terhapus saat edit.
+        await _remap_lineage_allocations(server, did, SOURCE_TYPE[module], line_id_map)
     if module == "po":
         import doc_procurement as _dp
         import po_tax
