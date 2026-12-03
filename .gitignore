@@ -34,7 +34,7 @@ screenshots/
 
 # File kredensial pemilik (mis. CredDevProcurement.txt)
 Cred*.txt
-Repo*.txt
+Repo  *.txt
 
 # Working tree sementara agent (clone/worktree alat, bukan bagian aplikasi)
 .tmp-verify/
