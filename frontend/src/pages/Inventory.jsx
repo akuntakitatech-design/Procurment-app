@@ -104,6 +104,7 @@ function SummaryCard({ title, value, subtitle, icon: Icon, active, onClick, test
 export default function Inventory() {
   const rootRef = useRef(null);
   const [ledger, setLedger] = useState([]);
+  const [showCancelled, setShowCancelled] = useState(false);
   const [items, setItems] = useState([]);
   const [ledgerSort, setLedgerSort] = useState(null);
   const [categoryFilter, setCategoryFilter] = useState(ALL);
@@ -126,10 +127,14 @@ export default function Inventory() {
   const q = list.q;
 
   useEffect(() => {
-    Promise.all([api.get("/inventory/ledger"), api.get("/lookup/items")])
-      .then(([l, i]) => { setLedger(l.data || []); setItems(i.data || []); })
-      .catch(() => {});
+    api.get("/lookup/items").then((i) => setItems(i.data || [])).catch(() => {});
   }, []);
+  useEffect(() => {
+    // Default: mutasi yang dibatalkan (pasangan reversal) disembunyikan agar tidak terlihat dobel.
+    api.get("/inventory/ledger", { params: showCancelled ? { include_cancelled: true } : {} })
+      .then((l) => setLedger(l.data || []))
+      .catch(() => {});
+  }, [showCancelled]);
 
   const itemMap = useMemo(() => Object.fromEntries(items.map((x) => [x.id, x])), [items]);
 
@@ -265,6 +270,11 @@ export default function Inventory() {
         </TabsContent>
 
         <TabsContent value="ledger" className="mt-4">
+          <label className="mb-2 flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={showCancelled} onChange={(e) => setShowCancelled(e.target.checked)}
+              data-testid="inventory-ledger-show-cancelled" />
+            Tampilkan mutasi yang dibatalkan (reversal)
+          </label>
           <SortControl sort={ledgerSort} onChange={setLedgerSort} testid="inventory-ledger-sort-mobile"
             options={[{ value: "at", label: "Waktu" }, { value: "doc_no", label: "Dokumen" }, { value: "item_name", label: "Barang" },
               { value: "warehouse_name", label: "Gudang" }, { value: "qty_in", label: "Masuk" }, { value: "qty_out", label: "Keluar" },
