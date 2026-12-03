@@ -101,6 +101,23 @@ check("riwayat default: masuk 3, keluar 1", totals(_def) == (3.0, 1.0), totals(_
 check("riwayat tampilkan: 6 baris (audit)", len(_all) == 6)
 check("riwayat tampilkan: masuk 7, keluar 5", totals(_all) == (7.0, 5.0), totals(_all))
 
+# --- 2b. pasangan TIDAK lengkap/seimbang (reversal ganda) -> jangan disembunyikan sepihak
+ASYM = [
+    {"id": "x1", "item_id": "i1", "warehouse_id": "w1", "doc_id": "mdoc", "doc_type": "MI",
+     "doc_no": "MI/ASYM", "qty_out": 12, "txn_at": "2026-11-17", "reversed": True},
+    {"id": "x2", "item_id": "i1", "warehouse_id": "w1", "doc_id": "mdoc", "doc_type": "Reversal MI",
+     "doc_no": "MI/ASYM", "qty_in": 12, "txn_at": "2026-11-17", "is_reversal": True, "reversal_of": "v1"},
+    {"id": "x3", "item_id": "i1", "warehouse_id": "w1", "doc_id": "mdoc", "doc_type": "Reversal MI",
+     "doc_no": "MI/ASYM", "qty_in": 12, "txn_at": "2026-11-17", "is_reversal": True, "reversal_of": "v1"},
+]
+check("pasangan tidak seimbang: baris tidak disembunyikan", len(RI.exclude_cancelled(ASYM)) == 3,
+      len(RI.exclude_cancelled(ASYM)))
+_asym = asyncio.run(RI.kartu_qty(_Srv(ASYM), {}, {"date_from": "", "date_to": "2026-12-15"}))
+_asym_rows = [r for r in _asym if not r.get("_kind")]
+check("pasangan tidak seimbang: saldo = net penuh (tidak ada Selisih pool)",
+      _asym[-1].get("note") in ("", None), _asym[-1].get("note"))
+check("pasangan tidak seimbang: net saldo 12", _asym[-1].get("balance") == 12.0, _asym[-1].get("balance"))
+
 # --- 3. Kartu Stok (Qty): saldo berjalan tetap benar tanpa baris dibatalkan
 _kartu = asyncio.run(RI.kartu_qty(_Srv(ROWS), {}, {"date_from": "", "date_to": "2026-12-15"}))
 _rows = [r for r in _kartu if not r.get("_kind")]
