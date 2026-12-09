@@ -14,9 +14,9 @@ import { toast } from "sonner";
 import { RoleAccessTab } from "@/components/access/RoleAccessTab";
 import { UserAccessPanel } from "@/components/access/UserAccessPanel";
 
-const ROLES = ["admin", "director", "manager", "purchasing", "finance", "warehouse"];
+const ROLES = ["admin", "director", "manager", "purchasing", "finance", "warehouse", "corrector"];
 const GLOBAL_ROLES = ["admin", "director", "purchasing", "finance"];
-const ROLE_LABEL = { admin: "Admin", director: "Direktur", manager: "Manajer", purchasing: "Purchasing", finance: "Finance", warehouse: "Gudang" };
+const ROLE_LABEL = { admin: "Admin", director: "Direktur", manager: "Manajer", purchasing: "Purchasing", finance: "Finance", warehouse: "Gudang", corrector: "Koreksi MRO" };
 
 const fmtDate = (value) => {
   if (!value) return "-";

@@ -177,6 +177,10 @@ platform_branding.install(server)
 # source-pull, mutation, and PO-contact wrappers. Excel import is installed afterwards so its
 # transaction calls also hit the final division-aware routes.
 division_visibility_layer.install(server)
+# Koreksi MRO setelah submit (Opsi D): cascade atribut + item/qty ke RO/PO, approval PO direset.
+# Route didaftarkan sebelum isolasi tenant agar ikut tenant-scoped.
+import mro_correction_layer  # noqa: E402
+mro_correction_layer.install(server)
 # Reports/control surfaces must follow the same division and warehouse visibility as transactions.
 report_control_scope_layer.install(server)
 # Direct submit/cancel/approve/reject actions need the same division boundary, and source

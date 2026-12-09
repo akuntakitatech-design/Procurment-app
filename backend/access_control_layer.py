@@ -22,15 +22,15 @@ TXN_ACTIONS = CRUD + ["post", "cancel", "print"]
 ACTION_LABELS = {"view": "Lihat", "create": "Tambah", "edit": "Edit", "delete": "Hapus", "post": "Posting",
                  "cancel": "Batalkan / Reversal", "print": "Cetak", "approve": "Setujui", "reject": "Tolak",
                  "send_email": "Kirim Email", "direct": "MI Langsung (Direct)", "pay": "Catat Pembayaran",
-                 "submit": "Ajukan"}
+                 "submit": "Ajukan", "correct_cascade": "Koreksi Setelah Submit (Cascade RO/PO)"}
 ACTION_VERB = {"view": "melihat", "create": "menambah", "edit": "mengubah", "delete": "menghapus", "post": "memposting",
                "cancel": "membatalkan / reversal", "print": "mencetak", "approve": "menyetujui", "reject": "menolak",
                "send_email": "mengirim email", "direct": "membuat MI Langsung", "pay": "mencatat pembayaran",
-               "submit": "mengajukan"}
+               "submit": "mengajukan", "correct_cascade": "mengoreksi setelah submit"}
 
 GROUPS = [
     ("transaksi", "Transaksi", [
-        ("mro", "MRO", TXN_ACTIONS), ("ro", "RO", TXN_ACTIONS),
+        ("mro", "MRO", TXN_ACTIONS + ["correct_cascade"]), ("ro", "RO", TXN_ACTIONS),
         ("po", "PO", TXN_ACTIONS + ["approve", "reject", "send_email"]),
         ("po_approval2", "Approval 2 PO (Pengajuan Batch)", ["view", "submit", "approve", "print"]), ("do", "DO", TXN_ACTIONS),
         ("mi", "MI", TXN_ACTIONS + ["direct"]), ("transfer", "Transfer Antar Gudang", TXN_ACTIONS),
@@ -116,7 +116,7 @@ def role_cfg_permissions(cfg) -> set:
         # perilaku tidak berubah tanpa keputusan admin. Setelah role disimpan dari UI (perm_v2),
         # nilai tersimpan yang berlaku (termasuk bila sengaja dicabut).
         perms |= set(NEW_DEFAULTS.get(cfg.get("role"), ()))
-    if not cfg.get("perm_v3"):
+    if not cfg.get("perm_v3") and cfg.get("role") != "corrector":
         # Izin per-laporan Pusat Laporan: isi otomatis setara aturan lama agar tidak ada laporan yang
         # tiba-tiba hilang. Setelah role disimpan dari UI (perm_v3), pilihan admin yang berlaku.
         perms |= report_default_keys(perms)
@@ -181,7 +181,7 @@ def report_default_keys(eff) -> set:
         return set()
     return {report_perm(s.key) for s in report_specs() if spec_rule_allows(eff, getattr(s, "permission", "view"))}
 ROLE_LABELS = {"admin": "Admin", "director": "Direktur", "manager": "Manajer", "purchasing": "Purchasing", "warehouse": "Gudang",
-               "finance": "Finance"}
+               "finance": "Finance", "corrector": "Koreksi MRO"}
 GLOBAL_DIV_ROLES = ("admin", "director", "purchasing", "finance")   # default cakupan divisi: Semua Divisi
 # Finance: izin default eksplisit (granular, tanpa wildcard). DP Supplier + Invoice Vendor (tanpa hapus) +
 # read-only pendukung untuk menelusuri sumber invoice. Tidak termasuk buat/edit/approve PO, MRO/RO, DO/penerimaan,
@@ -194,11 +194,21 @@ FINANCE_DEFAULT = frozenset({
     "suppliers.view", "divisions.view", "projects.view", "units.view",
     "export", "upload_attachment", "view_purchase_price", "view_all_warehouse",
 })
+# Role khusus koreksi MRO setelah submit: lihat MRO + izin koreksi cascade + master referensi form.
+# Dapat diubah di Hak Akses Role (perm_v2/v3 tersimpan saat disimpan dari UI).
+CORRECTOR_DEFAULT = frozenset({
+    "mro.view", "mro.correct_cascade",
+    "items.view", "uoms.view", "item_categories.view",
+    "warehouses.view", "projects.view", "units.view", "divisions.view", "contacts.view",
+})
 _CFG_CACHE: dict = {}
 
 
 def legacy_to_granular(perms, role=None) -> set:
     p, out = set(perms or []), set()
+    if role == "corrector":
+        # Role koreksi MRO: default hanya lihat MRO + izin koreksi cascade (konfigurasi lanjutan lewat UI).
+        return set(CORRECTOR_DEFAULT)
     if role == "finance":
         # Finance tidak diturunkan dari legacy "view" generik (yang akan membuka semua modul + users.view).
         # Izin modul Finance hanya berlaku bila legacy "view" ada; izin khusus mengikuti daftar legacy user.
@@ -256,7 +266,8 @@ def install(server):
 
     def role_default(role):
         base = legacy_to_granular(server.ROLE_DEFAULTS.get(role, []), role) | set(NEW_DEFAULTS.get(role, ()))
-        return base | report_default_keys(base)
+        # Role koreksi tidak otomatis mendapat seluruh laporan (cukup izin yang tersimpan/dicentang admin).
+        return base | (set() if role == "corrector" else report_default_keys(base))
 
     async def role_cfg(role):
         import tenant_isolation_layer as TI
@@ -270,7 +281,9 @@ def install(server):
 
     def derived_overrides(user):
         leg, d = legacy_to_granular(user.get("permissions") or [], user.get("role")), role_default(user.get("role"))
-        leg |= report_default_keys(leg)  # legacy user: izin laporan ikut role, jangan di-deny hanya karena tidak ada di daftar legacy
+        # Koreksi MRO: jangan turunkan seluruh izin laporan dari legacy "view".
+        if user.get("role") != "corrector":
+            leg |= report_default_keys(leg)  # legacy user: izin laporan ikut role, jangan di-deny hanya karena tidak ada di daftar legacy
         return {**{k: "allow" for k in leg - d}, **{k: "deny" for k in d - leg}}
 
     def derived_div_override(user):
