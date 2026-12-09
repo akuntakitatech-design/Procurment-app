@@ -2,7 +2,7 @@ import { Fragment, useMemo } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 
 const COLS = ["view", "create", "edit", "delete", "post", "cancel", "print"];
-const EXTRA = ["approve", "reject", "send_email", "direct"];
+const EXTRA = ["approve", "reject", "send_email", "direct", "correct_cascade"];
 
 // Generic module x action grid. renderCell(key, module, action) draws each cell (checkbox or tri-state).
 export function PermissionGrid({ catalog, search, renderCell, testid }) {
