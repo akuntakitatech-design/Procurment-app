@@ -695,6 +695,8 @@ ROLE_DEFAULTS = {
     "purchasing": ["view","create","edit","submit","cancel","print","export","upload_attachment","view_all_division","view_all_warehouse","view_purchase_price","edit_purchase_price"],
     # Finance: granular default ditetapkan di access_control_layer.FINANCE_DEFAULT (DP Supplier + Invoice Vendor + read-only pendukung)
     "finance": ["view","print","export","upload_attachment","view_all_division","view_all_warehouse","view_purchase_price"],
+    # Koreksi MRO setelah submit: default hanya lihat (izin koreksi diatur di Hak Akses Role).
+    "corrector": ["view"],
     "warehouse": ["view","create","edit","submit","print","upload_attachment","direct_mi"],
 }
 

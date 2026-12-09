@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Eye, EyeOff, KeyRound, Save, ShieldCheck, UserRound } from "lucide-react";
 import { toast } from "sonner";
 
-const ROLE_LABEL = { admin: "Admin", director: "Direktur", manager: "Manager", purchasing: "Purchasing", warehouse: "Gudang", finance: "Finance", staff: "Staff" };
+const ROLE_LABEL = { admin: "Admin", director: "Direktur", manager: "Manager", purchasing: "Purchasing", warehouse: "Gudang", finance: "Finance", staff: "Staff", corrector: "Koreksi MRO" };
 
 function FieldRow({ label, htmlFor, children, hint }) {
   return (

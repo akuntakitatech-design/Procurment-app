@@ -147,6 +147,20 @@ MI (pengeluaran untuk MRO)  ─► stock_ledger (−qty)  →  item_warehouse
 Setiap mutasi menulis `audit_logs`/`activity_log`, dan penomoran dokumen memakai `counters`
 (`find_one_and_update` + `$inc`, atomik di MariaDB lewat `FOR UPDATE`).
 
+### 4.3.1 Koreksi MRO setelah submit (role Koreksi MRO)
+
+Kesalahan gudang / proyek / unit-aset (atau barang / qty) pada MRO yang sudah menjadi RO/PO:
+
+- Gunakan tombol **Koreksi** di detail MRO. Izin granular: `mro.correct_cascade`; role bawaan **Koreksi MRO**
+  (dapat diubah di **Pengguna & Hak Akses → Hak Akses Role**).
+- Baris MRO diubah di tempat (id baris dipertahankan), lalu baris RO dan PO yang memakai baris tersebut ikut diperbarui.
+- Qty turunan mengikuti proporsi sebelumnya. Bila **barang** berubah, harga/pajak baris PO direset (harga 0, wajib diisi ulang)
+  dan PO kembali **Draft**.
+- Setiap PO terdampak direset ke **Draft**, task approval dihapus, dan approver diberi notifikasi (harus submit ulang).
+- Diblok: PO sudah **Approved** (gunakan **Tarik Approval** dulu), PO sudah diterima (DO), MRO sudah dipakai MI,
+  perubahan divisi, dan perubahan yang melanggar alokasi SPK. Baris RO/PO gabungan multi-sumber juga diblok untuk
+  perubahan barang/atribut yang konflik.
+
 ### 4.4 Lampiran
 
 `POST /api/attachments` (base64/multipart) → `storage.put_object(key, bytes)` → **R2** (`procureflow/uploads/<doc>/<uuid>.<ext>`)
