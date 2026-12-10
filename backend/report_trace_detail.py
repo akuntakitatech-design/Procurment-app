@@ -54,6 +54,14 @@ def _join_refs(refs, key):
     return "\n".join(values)
 
 
+def _join_notes(primary, fallback=None):
+    """Keterangan baris laporan: notes PO (yang tampil di detail PO) diutamakan; notes MRO dipakai
+    bila baris belum punya notes PO. Nilai unik (urutan kemunculan) digabung ' | ' — sama dengan
+    aturan penggabungan keterangan di aplikasi (scripts/backfill_ro_line_notes.py, notesOf frontend)."""
+    values = list(primary or {}) or list(fallback or {})
+    return " | ".join(values)
+
+
 def _project_name(proj):
     return (proj or {}).get("name") or (proj or {}).get("code") or ""
 
@@ -273,6 +281,8 @@ async def _build_rows(server, date_from=None, date_to=None, user=None):
                 "_spk": {},
                 "_project": {},
                 "_supplier": {},
+                "_notes_po": {},
+                "_notes_mro": {},
                 "mro_refs": {},
                 "ro_refs": {},
                 "po_refs": {},
@@ -282,6 +292,9 @@ async def _build_rows(server, date_from=None, date_to=None, user=None):
 
             row["request"] += _f(line.get("qty"))
             _add_ref(row["mro_refs"], mh)
+            mro_note = str(line.get("notes") or "").strip()
+            if mro_note:
+                row["_notes_mro"][mro_note] = True
 
             # No. SPK baris MRO: alokasi SPK per baris (source_type=mro), digabung satu kolom dengan koma.
             for sa in await B.find("procurement_item_spk_allocations", "item_line_id", line["id"],
@@ -318,6 +331,9 @@ async def _build_rows(server, date_from=None, date_to=None, user=None):
                             row["_supplier"][supplier_name] = True
 
                     po_line = await B.one("po_lines", pa.get("target_line_id")) or {}
+                    po_note = str(po_line.get("notes") or "").strip()
+                    if po_note:
+                        row["_notes_po"][po_note] = True
                     po_line_qty = _f(po_line.get("qty"))
                     gross_line = po_line_qty * _f(po_line.get("price"))
                     discount_line = _f(po_line.get("discount"))
@@ -366,6 +382,7 @@ async def _build_rows(server, date_from=None, date_to=None, user=None):
             row["spk_no"] = ", ".join(sorted(row.pop("_spk", {}) or {}))
             row["project_name"] = ", ".join(sorted(row.pop("_project", {}) or {}))
             row["supplier_name"] = ", ".join(sorted(row.pop("_supplier", {}) or {}))
+            row["notes"] = _join_notes(row.pop("_notes_po", {}), row.pop("_notes_mro", {}))
             out.append(row)
 
     # Kolom invoice dipasang setelah koreksi finansial (report_financial_fix) agar Total Invoice konsisten dengan
