@@ -73,6 +73,7 @@ def _flat(r):
                  "Diterima")
     return {
         "mro_id": r.get("mro_id"), "item_code": r.get("item_code"), "item_name": r.get("item_name"),
+        "notes": r.get("notes"),
         "category": r.get("category"), "unit": r.get("unit"), "spk_no": r.get("spk_no"),
         "project_name": r.get("project_name"),
         "mro_date": j(r.get("mro_refs"), "date"), "mro_no": j(r.get("mro_refs"), "no"), "request": r.get("request"),
@@ -147,6 +148,8 @@ register(ReportSpec(
     date_basis="Tanggal PO (WIB), inklusif.", builder=mro_traceability,
     columns=(
         Column("item_code", "Kode Barang", width=15), Column("item_name", "Nama Barang", width=28),
+        # Keterangan baris = notes PO (sama dengan kolom Keterangan di detail PO); fallback notes MRO.
+        Column("notes", "Keterangan", width=28),
         Column("category", "Kategori", width=18), Column("unit", "Satuan", width=10),
         Column("spk_no", "No. SPK", width=18),
         Column("project_name", "Nama Proyek", width=20),

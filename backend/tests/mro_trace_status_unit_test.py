@@ -1,9 +1,10 @@
-"""Unit test kolom laporan MRO Traceability (harga satuan + dua status terpisah).
+"""Unit test kolom laporan MRO Traceability (harga satuan + dua status terpisah + keterangan).
 
 Yang diuji (`backend/reporting/reports_procurement.py`):
 - Harga Satuan = Nilai PO / Qty PO; None bila kolom harga disembunyikan atau belum ada PO.
 - Status DO = status PENERIMAAN: Diterima / Diterima Sebagian / Belum Diterima / "-" (tanpa PO).
 - Status MI tetap Open / Partial / Completed (mengikuti outstanding MI).
+- Keterangan = notes PO (sama dengan detail PO), tepat setelah Nama Barang; gabungan unik " | ".
 - Urutan & label kolom pada ReportSpec: Harga Satuan tepat setelah Qty PO, Status DO tepat setelah
   Total DO, Status MI di ujung setelah Outstanding (tidak diduplikasi).
 
@@ -76,7 +77,13 @@ check("status MI tetap Completed walau DO belum diterima", f["status"] == "Compl
 spec = REGISTRY["mro-traceability"]
 keys = [c.key for c in spec.columns]
 labels = {c.key: c.label for c in spec.columns}
-check("jumlah kolom = 37", len(keys) == 37, len(keys))
+check("jumlah kolom = 38", len(keys) == 38, len(keys))
+check("keterangan tepat setelah Nama Barang", keys[keys.index("item_name") + 1] == "notes",
+      " -> ".join(keys[keys.index("item_name"):keys.index("item_name") + 3]))
+check("label kolom keterangan", labels["notes"] == "Keterangan", labels["notes"])
+check("keterangan tidak dijumlahkan & tidak butuh izin harga",
+      not next(c for c in spec.columns if c.key == "notes").total
+      and not next(c for c in spec.columns if c.key == "notes").price)
 check("harga satuan tepat setelah Qty PO", keys[keys.index("qty_po") + 1] == "po_unit_price",
       " -> ".join(keys[keys.index("qty_po") - 1:keys.index("qty_po") + 2]))
 check("label harga satuan", labels["po_unit_price"] == "Harga Satuan", labels["po_unit_price"])
@@ -118,6 +125,23 @@ check("kolom Status PO tepat setelah Total PO", keys[keys.index("po_total") + 1]
 check("label kolom Status PO", labels["po_status"] == "Status PO", labels["po_status"])
 check("Status PO tidak dijumlahkan di baris TOTAL",
       not next(c for c in spec.columns if c.key == "po_status").total)
+
+# --- Keterangan: notes PO diutamakan (sama dengan detail PO), fallback notes MRO
+f = RP._flat(row(notes="Periode 01-31 Oktober 2026"))
+check("keterangan terbawa ke baris laporan", f["notes"] == "Periode 01-31 Oktober 2026", f["notes"])
+
+f = RP._flat(row())
+check("keterangan kosong bila tidak ada notes", f["notes"] is None, f["notes"])
+
+check("beberapa notes PO unik digabung ' | '",
+      RP.RTD._join_notes({"A": True, "B": True}, {"C": True}) == "A | B",
+      RP.RTD._join_notes({"A": True, "B": True}, {"C": True}))
+check("notes MRO dipakai bila baris belum punya notes PO",
+      RP.RTD._join_notes({}, {"Keterangan MRO": True}) == "Keterangan MRO",
+      RP.RTD._join_notes({}, {"Keterangan MRO": True}))
+check("notes duplikat tidak diulang (dict unik)",
+      RP.RTD._join_notes({"Sama": True, "Lain": True}) == "Sama | Lain",
+      RP.RTD._join_notes({"Sama": True, "Lain": True}))
 
 fps = next((x for x in spec.filters if x.key == "po_status"), None)
 check("filter Status PO ada & berlabel 'Status PO'", fps is not None and fps.label == "Status PO",
